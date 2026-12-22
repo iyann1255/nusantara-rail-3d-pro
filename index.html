@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Nusantara Rail Simulator 3D Pro — WebGL2 PBR</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚆</text></svg>" />
+</head>
+<body>
+  <div class="app-shell">
+
+    <!-- TOP HUD BAR -->
+    <header id="hud-top" class="hud-top hidden">
+      <div class="hud-group">
+        <button id="btn-open-menu" style="padding:5px 10px;font-weight:700" title="Menu Utama (Esc)">☰ Menu</button>
+        <div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <span id="hud-train-badge" class="badge-code">CC206</span>
+            <span id="hud-scenario-badge" class="badge-scenario hidden">Skenario</span>
+            <strong id="hud-next-station">Stasiun Berikutnya: —</strong>
+          </div>
+          <div class="tabular" style="font-size:11px;color:var(--muted)">
+            Jarak: <strong id="hud-station-dist" style="color:var(--fg)">0 m</strong> •
+            Jadwal: <strong id="hud-schedule" style="color:var(--emerald)">Tepat Waktu</strong> •
+            ⏱ <strong id="hud-clock" class="mono" style="color:var(--fg)">00:00</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-group hud-telemetry">
+        <div class="hud-pill tabular"><span style="color:var(--muted)">Batas</span><strong id="hud-speed-limit" style="font-size:14px">100</strong><span style="color:var(--muted)">km/j</span></div>
+        <div class="hud-pill tabular"><span style="color:var(--muted)">Gradien</span><strong id="hud-grade">0.0%</strong></div>
+        <div class="hud-pill"><span style="color:var(--muted)">Sinyal</span><span id="hud-signal-dot" class="sig-dot" style="background:var(--emerald)"></span><strong id="hud-signal-text">AMAN</strong></div>
+        <div class="hud-pill tabular" id="hud-energy-pill" title="Sisa Bahan Bakar / Energi & Regenerasi">
+          <span id="hud-energy-icon">⛽</span>
+          <strong id="hud-energy" class="mono">100%</strong>
+          <span id="hud-regen" class="mono hidden" style="color:#34d399;font-size:11px">+0.0kWh</span>
+        </div>
+        <div class="hud-pill tabular" id="hud-pax-pill" title="Penumpang di Dalam Kereta / Muatan">
+          <span id="hud-pax-icon">👥</span>
+          <strong id="hud-pax" class="mono">0</strong>
+        </div>
+        <div class="hud-pill tabular"><span style="color:var(--muted)">Nyaman</span><strong id="hud-comfort" style="color:var(--emerald)">100%</strong></div>
+        <div class="hud-pill tabular"><span style="color:var(--muted)">Skor</span><strong id="hud-score" style="color:var(--sky)">1.000</strong></div>
+        <div class="hud-pill tabular mono" id="hud-fps" style="color:#a7f3d0">60 FPS</div>
+      </div>
+
+      <div class="hud-group">
+        <button id="btn-timetable" style="padding:5px 9px;font-weight:700" title="Jadwal Perjalanan / Timetable (T)">📋 Jadwal</button>
+        <button id="btn-camera" style="padding:5px 9px;font-weight:700" title="Ganti 4 Kamera 3D (C)">🎥 Kabin 3D</button>
+        <button id="btn-env-cycle" style="padding:5px 9px;font-weight:700" title="Ubah Waktu & Cuaca Live">☀ Siang</button>
+        <button id="btn-quality" style="padding:5px 9px;font-weight:700" title="Kualitas Grafik PBR">✨ Ultra</button>
+        <button id="btn-photo-mode" style="padding:5px 8px;font-weight:700" title="Mode Foto / Sembunyikan HUD (F9)">📷</button>
+        <button id="btn-load-glb-hud" style="padding:5px 9px;font-weight:700" title="Impor Model Lokomotif 3D (.glb)">📦 .GLB</button>
+        <button id="btn-pa" style="padding:5px 8px;font-weight:700" title="Pengumuman Suara PA Stasiun">📢</button>
+        <button id="btn-sound" style="padding:5px 8px;font-weight:700" title="Suara (M)">🔊</button>
+        <button id="btn-help" style="padding:5px 8px;font-weight:700" title="Panduan (?)">?</button>
+        <button id="btn-pause" style="padding:5px 8px;font-weight:700" title="Jeda (P)">⏸</button>
+      </div>
+    </header>
+
+    <!-- 3D WEBGL2 VIEWPORT -->
+    <main id="viewport-wrap" class="viewport-wrap">
+      <canvas id="game-canvas"></canvas>
+
+      <div id="radar-strip" class="radar-strip hidden">
+        <div class="radar-box glass">
+          <div class="radar-meta">
+            <span id="radar-route-name" style="font-weight:700">Lintas Priangan • PBR HDRI + Bloom</span>
+            <span id="radar-progress" class="tabular mono">0.00 / 16.5 km</span>
+          </div>
+          <canvas id="radar-canvas"></canvas>
+        </div>
+      </div>
+
+      <!-- INTERACTIVE TIMETABLE DRAWER (T) -->
+      <aside id="timetable-drawer" class="timetable-drawer glass hidden" aria-label="Jadwal Perjalanan">
+        <div class="panel-row" style="border-bottom:1px solid rgba(255,255,255,0.12);padding-bottom:8px">
+          <div>
+            <div style="font-size:10px;color:var(--sky);font-weight:800;letter-spacing:.05em;text-transform:uppercase">Jadwal Perjalanan (GAPEKA)</div>
+            <strong id="tt-route-title" style="font-size:14px">Lintas Priangan</strong>
+          </div>
+          <button id="btn-close-timetable" style="padding:4px 9px;font-weight:700" title="Tutup Jadwal (T)">✕</button>
+        </div>
+        <div class="panel-row tabular" style="font-size:11px;color:var(--muted)">
+          <span>Waktu Berjalan: <strong id="tt-clock" class="mono" style="color:var(--fg)">00:00</strong></span>
+          <span id="tt-stops-summary">0 / 4 Stasiun</span>
+        </div>
+        <div id="timetable-list" class="timetable-list"></div>
+      </aside>
+
+      <!-- PHOTO MODE RESTORE BUTTON (F9) -->
+      <button id="btn-exit-photo" class="photo-restore-btn glass hidden" title="Kembalikan HUD (F9)">
+        📷 Tampilkan HUD <kbd>F9</kbd>
+      </button>
+
+      <div id="toast-container" class="toast-container hidden"></div>
+
+      <div id="alert-overlay" class="alert-overlay hidden">
+        <button id="lamp-sifa-alert" class="alert-pill hidden" style="background:#f59e0b;color:#0f172a;border:none">
+          ⚠ SIFA! Tekan [Q] (<span id="sifa-countdown">5</span>s)
+        </button>
+        <div id="lamp-slip-alert" class="alert-pill hidden" style="background:#ea580c;color:#fff">⚡ RODA SELIP! Tekan [X] Pasir</div>
+        <div id="lamp-overspeed-alert" class="alert-pill hidden" style="background:#dc2626;color:#fff">🚨 MELEBIHI BATAS KECEPATAN!</div>
+        <div id="lamp-redsignal-alert" class="alert-pill hidden" style="background:#b91c1c;color:#fff">🔴 SINYAL MERAH — BERHENTI!</div>
+      </div>
+
+      <div id="station-banner" class="station-banner glass hidden">
+        <div class="panel-row" style="margin-bottom:6px">
+          <div>
+            <div id="sb-title" style="font-size:14px;font-weight:800">Stasiun</div>
+            <div id="sb-subtitle" style="font-size:12px;color:#cbd5e1">Berhenti di papan STOP</div>
+          </div>
+          <div id="sb-dist-badge" class="mono tabular" style="padding:4px 8px;border-radius:6px;background:rgba(245,158,11,0.2);border:1px solid rgba(251,191,36,0.5);color:#fcd34d;font-weight:800">0 m</div>
+        </div>
+        <div id="sb-progress-wrap" class="hidden" style="margin:8px 0">
+          <div class="panel-row" style="font-size:11px;color:#cbd5e1;margin-bottom:4px">
+            <span>Penumpang naik &amp; turun...</span>
+            <span id="sb-progress-pct" class="mono tabular">0%</span>
+          </div>
+          <div class="progress-track"><div id="sb-progress-bar" class="progress-fill" style="width:0%;background:#10b981"></div></div>
+        </div>
+        <div class="panel-row" style="margin-top:8px">
+          <span id="sb-hint" style="font-size:12px;color:#6ee7b7;font-weight:600">Tekan [O] untuk Pintu</span>
+          <button id="sb-door-btn" class="btn-success" style="padding:5px 10px;font-size:12px">🚪 Buka Pintu (O)</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- BOTTOM CAB CONSOLE -->
+    <section id="cab-console" class="cab-console hidden">
+      <div class="console-grid">
+
+        <div class="console-panel">
+          <div class="panel-row">
+            <strong style="font-size:12px;letter-spacing:.03em">TENAGA (THROTTLE)</strong>
+            <div style="display:flex;gap:4px">
+              <button data-rev="-1" class="rev-btn" style="padding:2px 8px;font-weight:800">R</button>
+              <button data-rev="0" class="rev-btn" style="padding:2px 8px;font-weight:800">N</button>
+              <button data-rev="1" class="rev-btn" style="padding:2px 8px;font-weight:800">F</button>
+            </div>
+          </div>
+          <div class="slider-row">
+            <button id="btn-thr-down" class="step-btn" title="Kurangi Gas (S)">−</button>
+            <input id="slider-throttle" type="range" min="0" max="8" step="1" value="0" class="cab-slider" />
+            <button id="btn-thr-up" class="step-btn" title="Tambah Gas (W)">+</button>
+            <span id="val-throttle" class="mono tabular" style="width:36px;text-align:right;font-weight:800">N0</span>
+          </div>
+          <div class="panel-row tabular" style="font-size:11px;color:var(--muted)">
+            <span>Traksi: <strong id="val-traction" style="color:var(--fg)">0 kN</strong></span>
+            <span>Gas: <kbd>W</kbd>/<kbd>S</kbd> • Arah: <kbd>R</kbd>/<kbd>F</kbd></span>
+          </div>
+        </div>
+
+        <div class="console-panel" style="flex-direction:row;align-items:center;justify-content:center;gap:12px">
+          <canvas id="speedo-canvas" width="128" height="90"></canvas>
+          <div class="tabular" style="min-width:158px;flex:1;display:flex;flex-direction:column;gap:4px">
+            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:5px">
+              <div style="display:flex;align-items:baseline;gap:4px">
+                <span id="val-speed-digital" class="mono" style="font-size:26px;font-weight:900;line-height:1">0</span>
+                <span style="color:var(--muted);font-weight:700;font-size:11px">km/j</span>
+              </div>
+              <span id="ind-dyn" class="ind-chip hidden" title="Rem Dinamis / Regeneratif Aktif">⚡ REGEN</span>
+            </div>
+            <div class="pneumatic-grid">
+              <div>
+                <div class="panel-row" style="font-size:10px">
+                  <span style="color:var(--muted)">Pipa Rem</span>
+                  <strong id="val-brake-bar" class="mono">0.6 BAR</strong>
+                </div>
+                <div class="progress-track"><div id="bar-brake-psi" class="progress-fill" style="width:13%;background:#ef4444"></div></div>
+              </div>
+              <div>
+                <div class="panel-row" style="font-size:10px">
+                  <span style="color:var(--muted)">Tangki Utama</span>
+                  <strong id="val-mainres-bar" class="mono" style="color:#38bdf8">8.6 BAR</strong>
+                </div>
+                <div class="progress-track"><div id="bar-mainres-psi" class="progress-fill" style="width:80%;background:#38bdf8"></div></div>
+              </div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:2px;font-size:10px">
+              <span id="ind-doors" class="ind-chip" style="background:rgba(16,185,129,0.16);color:#34d399">PINTU TUTUP</span>
+              <span id="ind-comp" class="ind-chip hidden" style="background:rgba(245,158,11,0.22);color:#fbbf24">💨 KOMPRESOR</span>
+              <span id="ind-auto" class="ind-chip hidden" style="background:rgba(56,189,248,0.2);color:#38bdf8">AUTO</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="console-panel">
+          <div class="panel-row">
+            <strong style="font-size:12px;letter-spacing:.03em">REM (AIR BRAKE)</strong>
+            <button id="btn-ebrake" class="btn-danger" style="padding:3px 9px;font-size:11px">⛔ DARURAT</button>
+          </div>
+          <div class="slider-row">
+            <button id="btn-brk-down" class="step-btn" title="Lepas Rem (A)">−</button>
+            <input id="slider-brake" type="range" min="0" max="100" step="5" value="15" class="cab-slider cab-slider-brake" />
+            <button id="btn-brk-up" class="step-btn" title="Tekan Rem (D)">+</button>
+            <span id="val-brake" class="mono tabular" style="width:44px;text-align:right;font-weight:800">15%</span>
+          </div>
+          <div class="sw-grid">
+            <button id="sw-horn" class="sw-btn" title="Klakson / S35 (H)">📯 H</button>
+            <button id="sw-doors" class="sw-btn" title="Pintu Stasiun (O)">🚪 O</button>
+            <button id="sw-lights" class="sw-btn" title="Lampu Sorot 3D (L)">💡 L</button>
+            <button id="sw-wipers" class="sw-btn" title="Wiper 3D (V)">🌧 V</button>
+            <button id="sw-sand" class="sw-btn" title="Pasir Anti-Selip (X)">⏳ X</button>
+            <button id="sw-auto" class="sw-btn" title="Auto-Pilot (U)">🤖 U</button>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- MAIN MENU / DISPATCH GARAGE -->
+    <div id="menu-overlay" class="menu-overlay">
+      <div class="menu-inner">
+
+        <div class="menu-header">
+          <div style="display:flex;align-items:center;gap:12px">
+            <div style="width:44px;height:44px;border-radius:12px;background:var(--primary);display:flex;align-items:center;justify-content:center;font-size:22px">🚆</div>
+            <div>
+              <h1 style="margin:0;font-size:22px;font-weight:900;letter-spacing:-0.02em">Nusantara Rail Simulator 3D Pro</h1>
+              <div style="font-size:12px;color:var(--muted)">Vite + Three.js WebGL2 • Poly Haven CC0 HDRI &amp; 1K PBR Maps • Partikel &amp; Audio Realistis • .GLB Loader</div>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <div class="card" style="display:flex;align-items:center;gap:12px;padding:8px 14px">
+              <div>
+                <div style="font-size:11px;color:var(--muted)">Pangkat Masinis</div>
+                <strong id="career-rank" style="font-size:14px">Masinis Magang</strong>
+              </div>
+              <div style="width:1px;height:28px;background:var(--border)"></div>
+              <div class="tabular">
+                <div style="font-size:11px;color:var(--muted)">Karir &amp; Jarak Tempuh</div>
+                <strong class="mono"><span id="career-xp">0</span> XP • <span id="career-trips">0</span> Trip • <span id="career-km">0.0</span> km</strong>
+              </div>
+            </div>
+            <button id="btn-open-achievements" class="btn-medal" title="Lihat Medali & Pencapaian Masinis">
+              🏅 Medali <span id="career-ach-count" class="mono">0/6</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- CURATED SCENARIO CHALLENGES -->
+        <div>
+          <div class="panel-row" style="margin-bottom:8px">
+            <strong style="font-size:12px;color:var(--amber);text-transform:uppercase;letter-spacing:.03em">⚡ Misi Skenario Pilihan (Sekali Klik Langsung Berangkat)</strong>
+            <span style="font-size:12px;color:var(--muted)">Tantangan kurasi dengan bonus XP tambahan jika selesai tanpa SPAD</span>
+          </div>
+          <div id="scenario-grid" class="grid-4"></div>
+        </div>
+
+        <div class="grid-3">
+          <div class="card" style="display:flex;flex-direction:column;gap:8px">
+            <div style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase">1. Mode &amp; Kualitas Grafik</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+              <button data-mode="career" class="mode-opt" style="padding:8px;text-align:left"><strong>🏆 Karir Jadwal</strong><div style="font-size:11px;opacity:.8">Skor, SIFA &amp; Jadwal</div></button>
+              <button data-mode="freeroam" class="mode-opt" style="padding:8px;text-align:left"><strong>🧭 Free Roam</strong><div style="font-size:11px;opacity:.8">Santai tanpa penalti</div></button>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
+              <button data-quality="ultra" class="qual-opt" style="padding:6px;font-size:11px;font-weight:700">✨ Ultra</button>
+              <button data-quality="high" class="qual-opt" style="padding:6px;font-size:11px;font-weight:700">⚡ High</button>
+              <button data-quality="medium" class="qual-opt" style="padding:6px;font-size:11px;font-weight:700">🪶 Medium</button>
+            </div>
+          </div>
+
+          <div class="card" style="display:flex;flex-direction:column;gap:8px">
+            <div style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase">2. Waktu &amp; Cuaca (Poly Haven HDRI)</div>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">
+              <button data-time="morning" class="time-opt" style="padding:8px 4px;font-weight:700">🌅 Pagi</button>
+              <button data-time="day" class="time-opt" style="padding:8px 4px;font-weight:700">☀ Siang</button>
+              <button data-time="sunset" class="time-opt" style="padding:8px 4px;font-weight:700">🌇 Senja</button>
+              <button data-time="night" class="time-opt" style="padding:8px 4px;font-weight:700">🌙 Malam</button>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
+              <button data-weather="clear" class="weather-opt" style="padding:7px 4px;font-weight:700">⛅ Cerah</button>
+              <button data-weather="fog" class="weather-opt" style="padding:7px 4px;font-weight:700">🌫 Kabut</button>
+              <button data-weather="rain" class="weather-opt" style="padding:7px 4px;font-weight:700">🌧 Hujan</button>
+            </div>
+            <label class="toggle-chip">
+              <input id="opt-dynamic-env" type="checkbox" />
+              <span>🌤️ <strong>Cuaca &amp; Waktu Dinamis</strong> (berubah otomatis selama perjalanan)</span>
+            </label>
+          </div>
+
+          <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:8px">
+            <div style="font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase">Custom Model 3D (.GLB / .GLTF)</div>
+            <div style="font-size:12px;color:var(--muted);line-height:1.45">
+              Punya model lokomotif 3D dari <strong>Sketchfab / Blender</strong>? Klik tombol di bawah atau <strong>drag &amp; drop file .glb</strong> langsung ke layar!
+            </div>
+            <div style="display:flex;gap:6px;align-items:center">
+              <button id="btn-load-glb-menu" style="flex:1;padding:8px;font-weight:700">📦 Impor Lokomotif .GLB</button>
+              <button id="btn-clear-glb" class="hidden" style="padding:8px 10px;font-weight:700" title="Kembali ke model bawaan">✕</button>
+            </div>
+            <div id="glb-status" style="font-size:11px;color:#34d399">Model aktif: Bawaan PBR 3D (CC206)</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="panel-row" style="margin-bottom:8px">
+            <strong style="font-size:12px;color:var(--muted);text-transform:uppercase">3. Pilih Lokomotif &amp; Rangkaian 3D (5 Armada)</strong>
+            <span style="font-size:12px;color:var(--muted)">Bogie berputar, pintu geser beranimasi, asap diesel / percikan pantograf 3D</span>
+          </div>
+          <div id="train-grid" class="grid-5"></div>
+        </div>
+
+        <div>
+          <div class="panel-row" style="margin-bottom:8px">
+            <strong style="font-size:12px;color:var(--muted);text-transform:uppercase">4. Pilih Rute 3D (4 Koridor Nusantara)</strong>
+            <span style="font-size:12px;color:var(--muted)">Tekstur foto CC0 1K PBR, patok KM, jembatan penyeberangan &amp; jam digital peron</span>
+          </div>
+          <div id="route-grid" class="grid-4"></div>
+        </div>
+
+        <div class="card panel-row" style="flex-wrap:wrap;padding:14px 16px">
+          <div style="display:flex;flex-wrap:wrap;gap:16px;font-size:12px">
+            <label style="display:flex;align-items:center;gap:7px;cursor:pointer">
+              <input id="opt-sifa" type="checkbox" checked />
+              <span><strong>Sistem SIFA / Deadman</strong> (<kbd>Q</kbd>)</span>
+            </label>
+            <label style="display:flex;align-items:center;gap:7px;cursor:pointer">
+              <input id="opt-sound" type="checkbox" checked />
+              <span><strong>Audio Mesin &amp; Klakson</strong></span>
+            </label>
+            <label style="display:flex;align-items:center;gap:7px;cursor:pointer">
+              <input id="opt-pa" type="checkbox" checked />
+              <span><strong>Pengumuman Suara PA</strong> (id-ID)</span>
+            </label>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button id="btn-resume-trip" class="hidden" style="padding:10px 16px;font-weight:800">▶ Lanjutkan</button>
+            <button id="btn-start-game" class="btn-primary" style="padding:11px 22px;font-size:14px">🚆 BERANGKATKAN KERETA 3D</button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- HIDDEN FILE INPUT FOR .GLB -->
+    <input id="glb-file-input" type="file" accept=".glb,.gltf" class="hidden" />
+
+    <!-- DRAG & DROP .GLB OVERLAY -->
+    <div id="drop-overlay" class="drop-overlay hidden">
+      <div class="drop-box">
+        <div style="font-size:40px;margin-bottom:8px">📦🚆</div>
+        <div style="font-size:20px;font-weight:900">Lepaskan File Model 3D (.GLB / .GLTF)</div>
+        <div style="font-size:13px;color:#94a3b8;margin-top:6px">Model akan otomatis disesuaikan ukurannya &amp; dipasang di atas rel!</div>
+      </div>
+    </div>
+
+    <!-- HELP MODAL -->
+    <div id="modal-overlay" class="modal-backdrop hidden">
+      <div class="modal-card" style="max-width:620px">
+        <div class="panel-row" style="border-bottom:1px solid var(--border);padding-bottom:10px">
+          <strong id="modal-title" style="font-size:16px">Panduan Masinis 3D Pro</strong>
+          <button id="modal-close" style="padding:4px 10px;font-weight:700">✕ Tutup</button>
+        </div>
+        <div id="modal-body" style="font-size:12px;line-height:1.6"></div>
+      </div>
+    </div>
+
+    <!-- ACHIEVEMENTS / MEDALI MASINIS MODAL -->
+    <div id="achievements-overlay" class="modal-backdrop hidden">
+      <div class="modal-card" style="max-width:660px">
+        <div class="panel-row" style="border-bottom:1px solid var(--border);padding-bottom:12px">
+          <div>
+            <div style="font-size:11px;color:var(--amber);text-transform:uppercase;font-weight:800">Buku Catatan Karir</div>
+            <strong style="font-size:18px">🏅 Medali &amp; Pencapaian Masinis</strong>
+          </div>
+          <button id="ach-close" style="padding:4px 10px;font-weight:700">✕ Tutup</button>
+        </div>
+        <div id="ach-career-banner" class="ach-career-banner tabular"></div>
+        <div id="ach-grid" class="ach-grid"></div>
+      </div>
+    </div>
+
+    <!-- TRIP SUMMARY -->
+    <div id="summary-overlay" class="modal-backdrop hidden">
+      <div class="modal-card" style="max-width:600px">
+        <div class="panel-row" style="border-bottom:1px solid var(--border);padding-bottom:12px">
+          <div>
+            <div style="font-size:11px;color:var(--muted);text-transform:uppercase;font-weight:700">Laporan Perjalanan Selesai</div>
+            <strong id="sum-route" style="font-size:17px">Lintas Priangan</strong>
+          </div>
+          <div id="sum-grade" style="width:54px;height:54px;border-radius:12px;background:#10b981;color:#fff;font-size:30px;font-weight:900;display:flex;align-items:center;justify-content:center">S</div>
+        </div>
+        <div id="sum-achievements" class="hidden"></div>
+        <div id="sum-stats" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px" class="tabular"></div>
+        <div id="sum-events" style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px;max-height:150px;overflow-y:auto;font-size:12px"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px">
+          <button id="sum-btn-menu" style="padding:8px 14px;font-weight:700">☰ Pilih Rute Lain</button>
+          <button id="sum-btn-replay" class="btn-primary" style="padding:8px 18px">🔄 Main Lagi</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
